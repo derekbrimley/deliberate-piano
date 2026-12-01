@@ -177,14 +177,10 @@ export const TodayPage: React.FC<TodayPageProps> = ({ onStart }) => {
     }
   };
 
-  /** Put an existing goal (hidden or finished) back on Today, at the bottom. */
+  /** Put a hidden goal back on Today, at the bottom. (Finished goals are reopened from their panel.) */
   const addExisting = (g: Goal) => {
-    const patch: Partial<Goal> = { active: true, inPlan: true, order: todayGoals.length };
-    if (isGoalFinished(g) && !(hasSubGoals(g) && g.subGoals?.length)) patch.status = 'needs_work';
-    patchGoal(g.id, patch);
+    patchGoal(g.id, { active: true, inPlan: true, order: todayGoals.length });
     setAddOpen(false);
-    // A piece whose sections are all done needs a new focus before it shows up
-    if (isGoalFinished(g) && hasSubGoals(g) && g.subGoals?.length) setPanelGoalId(g.id);
   };
 
   // ---- sessions ------------------------------------------------------------
@@ -352,7 +348,7 @@ export const TodayPage: React.FC<TodayPageProps> = ({ onStart }) => {
 
       <AddToToday
         open={addOpen}
-        offToday={goals.filter(g => !isOnToday(g)).sort((a, b) => a.name.localeCompare(b.name))}
+        offToday={goals.filter(g => !isOnToday(g) && !isGoalFinished(g)).sort((a, b) => a.name.localeCompare(b.name))}
         onClose={() => setAddOpen(false)}
         onOpenGoal={id => setPanelGoalId(id)}
         onAddExisting={addExisting}
