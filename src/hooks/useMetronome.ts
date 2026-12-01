@@ -8,8 +8,8 @@ const SCHEDULE_AHEAD_S = 0.1; // how far ahead clicks are queued on the audio cl
 
 const clampBpm = (bpm: number) => Math.min(MAX_BPM, Math.max(MIN_BPM, Math.round(bpm)));
 
-/** Fixed 4/4: accent on beat 1. */
-const BEATS_PER_BAR = 4;
+/** How long the visual beat indicator stays lit after each click. */
+const FLASH_MS = 100;
 
 /**
  * Metronome driven by the Web Audio clock (lookahead scheduling), so clicks stay
@@ -18,25 +18,25 @@ const BEATS_PER_BAR = 4;
 export const useMetronome = (initialBpm = 80) => {
   const [bpm, setBpmState] = useState(clampBpm(initialBpm));
   const [isPlaying, setIsPlaying] = useState(false);
-  const [currentBeat, setCurrentBeat] = useState(-1); // beat index shown in the UI
+  const [flash, setFlash] = useState(false); // true briefly on every click, for the UI
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const timerRef = useRef<number | null>(null);
   const nextNoteTimeRef = useRef(0);
-  const beatIndexRef = useRef(0);
   const visualTimeoutsRef = useRef<number[]>([]);
   const bpmRef = useRef(bpm);
   const tapTimesRef = useRef<number[]>([]);
 
   bpmRef.current = bpm;
 
-  const playClick = (ctx: AudioContext, time: number, accent: boolean) => {
+  /** Every click sounds the same: no accent, no bar grouping. */
+  const playClick = (ctx: AudioContext, time: number) => {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'square';
-    osc.frequency.setValueAtTime(accent ? 1600 : 1000, time);
+    osc.frequency.setValueAtTime(1000, time);
     gain.gain.setValueAtTime(0.0001, time);
-    gain.gain.exponentialRampToValueAtTime(accent ? 0.5 : 0.3, time + 0.001);
+    gain.gain.exponentialRampToValueAtTime(0.4, time + 0.001);
     gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.04);
     osc.connect(gain);
     gain.connect(ctx.destination);
@@ -48,17 +48,16 @@ export const useMetronome = (initialBpm = 80) => {
     const ctx = audioCtxRef.current;
     if (!ctx) return;
     while (nextNoteTimeRef.current < ctx.currentTime + SCHEDULE_AHEAD_S) {
-      const beat = beatIndexRef.current % BEATS_PER_BAR;
       const time = nextNoteTimeRef.current;
-      playClick(ctx, time, beat === 0 && BEATS_PER_BAR > 1);
+      playClick(ctx, time);
 
       const delayMs = Math.max(0, (time - ctx.currentTime) * 1000);
-      const id = window.setTimeout(() => setCurrentBeat(beat), delayMs);
-      visualTimeoutsRef.current.push(id);
-      if (visualTimeoutsRef.current.length > 32) visualTimeoutsRef.current.shift();
+      const on = window.setTimeout(() => setFlash(true), delayMs);
+      const off = window.setTimeout(() => setFlash(false), delayMs + FLASH_MS);
+      visualTimeoutsRef.current.push(on, off);
+      if (visualTimeoutsRef.current.length > 32) visualTimeoutsRef.current.splice(0, 2);
 
       nextNoteTimeRef.current += 60 / bpmRef.current;
-      beatIndexRef.current = (beat + 1) % BEATS_PER_BAR;
     }
   }, []);
 
@@ -70,7 +69,7 @@ export const useMetronome = (initialBpm = 80) => {
     visualTimeoutsRef.current.forEach(id => window.clearTimeout(id));
     visualTimeoutsRef.current = [];
     setIsPlaying(false);
-    setCurrentBeat(-1);
+    setFlash(false);
   }, []);
 
   const start = useCallback(async () => {
@@ -83,7 +82,6 @@ export const useMetronome = (initialBpm = 80) => {
     // Mobile browsers start the context suspended until a user gesture.
     if (ctx.state === 'suspended') await ctx.resume();
 
-    beatIndexRef.current = 0;
     nextNoteTimeRef.current = ctx.currentTime + 0.05;
     scheduler();
     timerRef.current = window.setInterval(scheduler, LOOKAHEAD_MS);
@@ -123,9 +121,8 @@ export const useMetronome = (initialBpm = 80) => {
   return {
     bpm,
     setBpm,
-    beatsPerBar: BEATS_PER_BAR,
     isPlaying,
-    currentBeat,
+    flash,
     start,
     stop,
     toggle,
