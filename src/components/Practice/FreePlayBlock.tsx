@@ -76,7 +76,7 @@ export const FreePlayBlock: React.FC<FreePlayBlockProps> = ({
                 timeRemaining={timeRemaining}
                 isRunning={isRunning}
                 onToggleTimer={toggle}
-                actionLabel="List"
+                actionLabel="Close"
                 onAction={() => setViewing(null)}
               />
             }

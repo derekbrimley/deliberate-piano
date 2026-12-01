@@ -171,4 +171,11 @@ export interface ActiveSession {
   sections: SessionLogSection[]; // finished goal blocks
   scalePracticed?: string;
   warmupRepertoireId?: string;
+  drafts?: Record<string, BlockDraft>; // goal block notes/status in progress, keyed by block index
+}
+
+/** What's been typed in a goal block, one entry per focus (or one for the whole goal). */
+export interface BlockDraft {
+  entries: { notes: string; status: 'needs_work' | 'complete' }[];
+  visited: number;
 }

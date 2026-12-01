@@ -1,6 +1,10 @@
 import { SessionLogSection } from '../types';
 import { getGoal, getRepertoirePiece, updateGoal, updateRepertoirePiece } from './firebase';
 
+// Redoing a block (after going back) replaces this session's entry instead of adding another
+const withoutDate = <T,>(list: T[] | undefined, date: Date, dateOf: (x: T) => Date) =>
+  (list || []).filter(x => dateOf(x)?.getTime?.() !== date.getTime());
+
 /** Save one finished goal block's status and note onto the goal (or its sub-goal). */
 export const recordGoalSection = async (section: SessionLogSection, date: Date): Promise<void> => {
   const goal = await getGoal(section.goalId);
@@ -13,8 +17,14 @@ export const recordGoalSection = async (section: SessionLogSection, date: Date):
         ...sg,
         status: section.status,
         notes: section.notes || sg.notes,
-        noteHistory: section.notes ? [...(sg.noteHistory || []), { note: section.notes, date }] : sg.noteHistory || [],
-        completionHistory: section.status === 'complete' ? [...sg.completionHistory, date] : sg.completionHistory,
+        noteHistory: [
+          ...withoutDate(sg.noteHistory, date, e => e.date),
+          ...(section.notes ? [{ note: section.notes, date }] : []),
+        ],
+        completionHistory: [
+          ...withoutDate(sg.completionHistory, date, d => d),
+          ...(section.status === 'complete' ? [date] : []),
+        ],
       };
     });
     const focusIds = goal.focusSubGoalIds ?? (goal.focusSubGoalId ? [goal.focusSubGoalId] : []);
@@ -32,11 +42,14 @@ export const recordGoalSection = async (section: SessionLogSection, date: Date):
   await updateGoal(goal.id, {
     status: section.status,
     ...(section.notes ? { notes: section.notes } : {}),
-    noteHistory: section.notes
-      ? [...(goal.noteHistory || []), { note: section.notes, date }]
-      : goal.noteHistory || [],
-    completionHistory:
-      section.status === 'complete' ? [...(goal.completionHistory || []), date] : goal.completionHistory || [],
+    noteHistory: [
+      ...withoutDate(goal.noteHistory, date, e => e.date),
+      ...(section.notes ? [{ note: section.notes, date }] : []),
+    ],
+    completionHistory: [
+      ...withoutDate(goal.completionHistory, date, d => d),
+      ...(section.status === 'complete' ? [date] : []),
+    ],
   });
 };
 

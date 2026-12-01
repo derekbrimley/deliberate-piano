@@ -14,7 +14,7 @@ import {
   Typography,
 } from '@mui/joy';
 import { BookOpen, CheckIcon, ChevronDown, ChevronLeft, ChevronRight, Lightbulb, MicIcon, StopCircleIcon } from 'lucide-react';
-import { Goal, SessionLogSection, SubGoal } from '../../types';
+import { BlockDraft, Goal, SessionLogSection, SubGoal } from '../../types';
 import { useTimer } from '../../hooks/useTimer';
 import { useAudioRecorder } from '../../hooks/useAudioRecorder';
 import { generateExerciseSuggestion } from '../../services/llm';
@@ -40,29 +40,37 @@ interface GoalBlockProps {
   onExit: () => void;
   onBack?: () => void;
   onDone: (sections: SessionLogSection[]) => void; // one per focus worked on ([] = skipped)
+  draft?: BlockDraft; // notes/status typed earlier in this block (kept when you go back)
+  onDraftChange: (draft: BlockDraft) => void;
 }
 
 type Status = 'needs_work' | 'complete';
-interface Entry {
-  notes: string;
-  status: Status;
-}
+type Entry = BlockDraft['entries'][number];
 
 export const GoalBlock: React.FC<GoalBlockProps> = ({
-  uid, goal, focuses, minutes, position, total, isLast, onExit, onBack, onDone,
+  uid, goal, focuses, minutes, position, total, isLast, onExit, onBack, onDone, draft, onDraftChange,
 }) => {
   const { timeRemaining, isRunning, start, pause } = useTimer({ duration: minutes * 60, autoStart: true });
   const toggle = () => (isRunning ? pause() : start());
   const [startedAt] = useState(() => Date.now());
   // One entry per focus (or one for the whole goal)
   const [entries, setEntries] = useState<Entry[]>(() =>
-    Array.from({ length: Math.max(1, focuses.length) }, () => ({ notes: '', status: 'needs_work' as Status }))
+    Array.from({ length: Math.max(1, focuses.length) }, (_, i) => draft?.entries[i] ?? { notes: '', status: 'needs_work' as Status })
   );
   const [focusIndex, setFocusIndex] = useState(0);
-  const [visited, setVisited] = useState(0); // highest focus index reached
+  const [visited, setVisited] = useState(() => Math.min(draft?.visited ?? 0, Math.max(0, focuses.length - 1))); // highest focus index reached
   const [busy, setBusy] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [sheetMusicOpen, setSheetMusicOpen] = useState(!!goal.sheetMusic);
+  const [sheetMusicOpen, setSheetMusicOpen] = useState(false);
+  // Autosave what's typed so going back (or a refresh) brings it back
+  const firstRender = React.useRef(true);
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    onDraftChange({ entries, visited });
+  }, [entries, visited]);
   const recorder = useAudioRecorder();
 
   const focus = focuses[focusIndex] as SubGoal | undefined;
@@ -412,7 +420,7 @@ export const GoalBlock: React.FC<GoalBlockProps> = ({
                     timeRemaining={timeRemaining}
                     isRunning={isRunning}
                     onToggleTimer={toggle}
-                    actionLabel="Notes"
+                    actionLabel="Close"
                     onAction={() => setSheetMusicOpen(false)}
                   />
                 }
