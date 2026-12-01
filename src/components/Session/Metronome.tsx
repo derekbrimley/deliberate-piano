@@ -42,8 +42,6 @@ export const Metronome: React.FC<MetronomeProps> = ({ suggestedBpm }) => {
     }
   }, [m.bpm]);
 
-  const onDownbeat = m.currentBeat === 0;
-
   if (!open) {
     return (
       <Button
@@ -63,7 +61,7 @@ export const Metronome: React.FC<MetronomeProps> = ({ suggestedBpm }) => {
           minHeight: 48,
           px: 0,
           bgcolor: m.isPlaying ? undefined : 'background.surface',
-          transform: m.isPlaying && m.currentBeat >= 0 ? (onDownbeat ? 'scale(1.08)' : 'scale(1.03)') : 'none',
+          transform: m.isPlaying && m.flash ? 'scale(1.05)' : 'none',
           transition: 'transform 60ms ease-out',
         }}
         aria-label={m.isPlaying ? `Metronome, ${m.bpm} BPM` : 'Open metronome'}
@@ -104,22 +102,18 @@ export const Metronome: React.FC<MetronomeProps> = ({ suggestedBpm }) => {
           </IconButton>
         </Box>
 
-        {/* Beat indicator */}
-        <Stack direction="row" spacing={1} sx={{ justifyContent: 'center', alignItems: 'center' }}>
-          {Array.from({ length: m.beatsPerBar }).map((_, i) => (
-            <Box
-              key={i}
-              sx={{
-                // Downbeat is bigger; the current beat is filled (shape, not color, so it reads on monochrome screens)
-                width: i === 0 ? 20 : 14,
-                height: i === 0 ? 20 : 14,
-                borderRadius: '50%',
-                border: '2px solid',
-                borderColor: i === 0 ? 'primary.500' : 'neutral.500',
-                bgcolor: m.currentBeat === i ? (i === 0 ? 'primary.500' : 'neutral.500') : 'transparent',
-              }}
-            />
-          ))}
+        {/* Beat indicator: one dot, filled on every click (no bar grouping or accent) */}
+        <Stack direction="row" sx={{ justifyContent: 'center', alignItems: 'center' }}>
+          <Box
+            sx={{
+              width: 18,
+              height: 18,
+              borderRadius: '50%',
+              border: '2px solid',
+              borderColor: 'neutral.500',
+              bgcolor: m.isPlaying && m.flash ? 'neutral.500' : 'transparent',
+            }}
+          />
         </Stack>
 
         {/* Tempo */}
