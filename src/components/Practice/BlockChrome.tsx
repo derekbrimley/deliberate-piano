@@ -1,7 +1,7 @@
 import React from 'react';
-import { Box, Button, IconButton, Stack, Typography } from '@mui/joy';
-import { engravedNumeralsSx, MeasureProgress, smallCapsSx } from '../Engraving';
-import { PauseIcon, PlayIcon, ChevronLeft, ChevronRight, XIcon } from 'lucide-react';
+import { Box, Button, IconButton, Typography } from '@mui/joy';
+import { engravedNumeralsSx, smallCapsSx } from '../Engraving';
+import { PauseIcon, PlayIcon, CheckIcon, ChevronRight, XIcon } from 'lucide-react';
 import { formatTimeMinutesSecondsCompact } from '../../utils/formatting';
 
 export interface BlockTimer {
@@ -19,7 +19,7 @@ interface BlockHeaderProps {
   onExit: () => void;
 }
 
-/** Top bar of every practice block: progress, title, timer. */
+/** Top bar of every practice block: position, title, timer. */
 export const BlockHeader: React.FC<BlockHeaderProps> = ({ position, total, title, subtitle, timer, onExit }) => (
   <Box
     sx={{
@@ -38,12 +38,9 @@ export const BlockHeader: React.FC<BlockHeaderProps> = ({ position, total, title
       <XIcon size={22} />
     </IconButton>
     <Box sx={{ flex: 1, minWidth: 0 }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-        <MeasureProgress position={position} total={total} />
-        <Typography level="body-sm" sx={{ ...smallCapsSx, mb: 0.5 }}>
-          {position} of {total}
-        </Typography>
-      </Box>
+      <Typography level="body-sm" sx={{ ...smallCapsSx, mb: 0.25 }}>
+        {position} of {total}
+      </Typography>
       <Typography level="title-lg" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {title}
       </Typography>
@@ -68,18 +65,117 @@ export const BlockHeader: React.FC<BlockHeaderProps> = ({ position, total, title
   </Box>
 );
 
+/** The session's sections, for the strip in the bottom bar. */
+export interface SectionNav {
+  items: { label: string; minutes: number; done: boolean }[];
+  current: number; // 0-based
+}
+
+/**
+ * Every section of the session as a row of measures, each as wide as its minutes.
+ * Finished ones are ticked and filled grey, the current one sits between bold
+ * barlines; tap any other to go there.
+ */
+const SectionStrip: React.FC<{ nav: SectionNav; onJump: (index: number) => void; disabled?: boolean }> = ({
+  nav,
+  onJump,
+  disabled,
+}) => {
+  const currentRef = React.useRef<HTMLButtonElement>(null);
+  React.useEffect(() => {
+    currentRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [nav.current]);
+  const bold = (i: number) => i === nav.current || i === nav.current + 1;
+  return (
+    <Box
+      role="navigation"
+      aria-label="Sections"
+      sx={{
+        flex: 1,
+        minWidth: 0,
+        display: 'flex',
+        overflowX: 'auto',
+        borderTop: '1px solid',
+        borderBottom: '1px solid',
+        borderColor: 'text.primary',
+        scrollbarWidth: 'none',
+      }}
+    >
+      {nav.items.map((item, i) => {
+        const current = i === nav.current;
+        return (
+          <React.Fragment key={i}>
+            <Box sx={{ width: bold(i) ? '3px' : '1px', bgcolor: 'text.primary', flexShrink: 0 }} />
+            <Box
+              component="button"
+              ref={current ? currentRef : undefined}
+              type="button"
+              onClick={current ? undefined : () => onJump(i)}
+              disabled={disabled}
+              aria-current={current ? 'step' : undefined}
+              aria-label={`${i + 1}. ${item.label}, ${item.minutes} min${item.done ? ', done' : ''}`}
+              sx={{
+                flex: `${Math.max(1, item.minutes)} 1 0`,
+                minWidth: 104,
+                minHeight: 56,
+                px: 1.25,
+                py: 0.5,
+                border: 0,
+                m: 0,
+                font: 'inherit',
+                color: 'text.primary',
+                textAlign: 'left',
+                cursor: current ? 'default' : 'pointer',
+                bgcolor: item.done && !current ? 'neutral.softBg' : 'background.surface',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'center',
+                overflow: 'hidden',
+                '&:hover': current ? undefined : { bgcolor: 'neutral.softHoverBg' },
+              }}
+            >
+              <Typography level="body-xs" sx={{ ...smallCapsSx, fontSize: '0.95rem', whiteSpace: 'nowrap' }}>
+                {i + 1} · {item.minutes} min
+              </Typography>
+              <Typography
+                level="body-sm"
+                startDecorator={item.done ? <CheckIcon size={16} strokeWidth={3} /> : undefined}
+                sx={{
+                  fontWeight: current ? 800 : item.done ? 600 : 400,
+                  textDecoration: current ? 'underline' : 'none',
+                  textUnderlineOffset: '4px',
+                  textDecorationThickness: '2px',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  maxWidth: '100%',
+                  display: 'flex',
+                }}
+              >
+                <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {item.label}
+                </Box>
+              </Typography>
+            </Box>
+          </React.Fragment>
+        );
+      })}
+      <Box sx={{ width: nav.current === nav.items.length - 1 ? '3px' : '1px', bgcolor: 'text.primary', flexShrink: 0 }} />
+    </Box>
+  );
+};
+
 interface BlockFooterProps {
   isLast: boolean;
   onNext: () => void;
-  onSkip?: () => void;
-  /** Return to the previous block; omitted on the first block. */
-  onBack?: () => void;
+  nav: SectionNav;
+  /** Leave this block for another section; the block saves its result first, like Next. */
+  onJump: (index: number) => void;
   busy?: boolean;
-  children?: React.ReactNode; // e.g. status picker
 }
 
-/** Bottom bar of every practice block: Back, optional controls, Skip, Next/Finish. */
-export const BlockFooter: React.FC<BlockFooterProps> = ({ isLast, onNext, onSkip, onBack, busy, children }) => (
+/** Bottom bar of every practice block: the section strip and Next/Finish. */
+export const BlockFooter: React.FC<BlockFooterProps> = ({ isLast, onNext, nav, onJump, busy }) => (
   <Box
     sx={{
       px: 2,
@@ -90,36 +186,20 @@ export const BlockFooter: React.FC<BlockFooterProps> = ({ isLast, onNext, onSkip
       flexShrink: 0,
       // leave room for the metronome button pinned to the bottom-right corner (see Metronome)
       pr: '88px',
+      display: 'flex',
+      alignItems: 'center',
+      gap: 1.5,
     }}
   >
-    <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1.5 }}>
-      {onBack && (
-        <Button
-          variant="plain"
-          color="neutral"
-          onClick={onBack}
-          disabled={busy}
-          startDecorator={<ChevronLeft size={20} />}
-          sx={{ minHeight: 48 }}
-        >
-          Back
-        </Button>
-      )}
-      <Box sx={{ flex: 1, minWidth: 0 }}>{children}</Box>
-      {onSkip && (
-        <Button variant="plain" color="neutral" onClick={onSkip} disabled={busy} sx={{ minHeight: 48 }}>
-          Skip
-        </Button>
-      )}
-      <Button
-        size="lg"
-        onClick={onNext}
-        loading={busy}
-        endDecorator={isLast ? undefined : <ChevronRight size={20} />}
-        sx={{ minHeight: 48, minWidth: 140, bgcolor: '#000', '&:hover': { bgcolor: '#222' } }}
-      >
-        {isLast ? 'Finish' : 'Next'}
-      </Button>
-    </Stack>
+    <SectionStrip nav={nav} onJump={onJump} disabled={busy} />
+    <Button
+      size="lg"
+      onClick={() => onNext()}
+      loading={busy}
+      endDecorator={isLast ? undefined : <ChevronRight size={20} />}
+      sx={{ minHeight: 48, minWidth: 140, flexShrink: 0, bgcolor: '#000', '&:hover': { bgcolor: '#222' } }}
+    >
+      {isLast ? 'Finish' : 'Next'}
+    </Button>
   </Box>
 );

@@ -60,7 +60,8 @@ export const markPiecesPlayed = async (pieceIds: string[], date: Date): Promise<
     if (!piece) continue;
     await updateRepertoirePiece(id, {
       lastPlayedDate: date,
-      practiceHistory: [date, ...(piece.practiceHistory || [])],
+      // leaving the warmup again (after jumping back to it) doesn't add a second play
+      practiceHistory: [date, ...withoutDate(piece.practiceHistory, date, d => d)],
     });
   }
 };

@@ -169,6 +169,7 @@ export interface ActiveSession {
   blocks: SessionBlock[];
   index: number; // current block
   sections: SessionLogSection[]; // finished goal blocks
+  done?: number[]; // indexes of blocks left by Next or a jump (absent on older sessions: all before index)
   scalePracticed?: string;
   warmupRepertoireId?: string;
   drafts?: Record<string, BlockDraft>; // goal block notes/status in progress, keyed by block index
