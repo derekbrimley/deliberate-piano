@@ -4,7 +4,7 @@ import { BookOpen } from 'lucide-react';
 import { RepertoirePiece } from '../../types';
 import { useTimer } from '../../hooks/useTimer';
 import { ViewerSessionControls } from '../SheetMusic/ViewerSessionControls';
-import { BlockFooter, BlockHeader } from './BlockChrome';
+import { BlockFooter, BlockHeader, SectionNav } from './BlockChrome';
 
 const SheetMusicViewer = lazy(() => import('../SheetMusic/SheetMusicViewer'));
 
@@ -16,13 +16,13 @@ interface FreePlayBlockProps {
   total: number;
   isLast: boolean;
   onExit: () => void;
-  onBack?: () => void;
-  onDone: () => void;
+  nav: SectionNav;
+  onDone: (to?: number) => void; // `to`: the section to go to (default: the next)
 }
 
 /** Free play is just for fun: your repertoire list, nothing to log. */
 export const FreePlayBlock: React.FC<FreePlayBlockProps> = ({
-  uid, minutes, pieces, position, total, isLast, onExit, onBack, onDone,
+  uid, minutes, pieces, position, total, isLast, onExit, nav, onDone,
 }) => {
   const { timeRemaining, isRunning, start, pause } = useTimer({ duration: minutes * 60, autoStart: true });
   const toggle = () => (isRunning ? pause() : start());
@@ -84,7 +84,7 @@ export const FreePlayBlock: React.FC<FreePlayBlockProps> = ({
         </Suspense>
       )}
 
-      <BlockFooter isLast={isLast} onNext={onDone} onBack={onBack} />
+      <BlockFooter isLast={isLast} onNext={() => onDone()} nav={nav} onJump={onDone} />
     </>
   );
 };

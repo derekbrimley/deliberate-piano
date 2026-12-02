@@ -72,19 +72,32 @@ export const PracticePage: React.FC<PracticePageProps> = ({ session: initial, on
   const startedAt = new Date(session.startedAt);
   const total = session.blocks.length;
   const block = session.blocks[session.index];
+  const goalFor = (id: string) => goals.find(g => g.id === id);
+  // Blocks finished (left by Next or a jump); older saved sessions only had an index
+  const done = new Set(session.done ?? session.blocks.map((_, i) => i).filter(i => i < session.index));
   const blockProps = {
     position: session.index + 1,
     total,
     isLast: session.index === total - 1,
     onExit: () => setShowExit(true),
-    onBack: session.index > 0 ? () => goBack() : undefined,
+    nav: {
+      items: session.blocks.map((b, i) => ({
+        label: b.kind === 'warmup' ? 'Warmup' : b.kind === 'freePlay' ? 'Free play' : goalFor(b.goalId)?.name ?? 'Goal',
+        minutes: b.minutes,
+        done: done.has(i),
+      })),
+      current: session.index,
+    },
   };
 
-  /** Move to the next block and save progress (plus any side effect for this block). */
-  const advance = (patch: Partial<ActiveSession>, sideEffect?: () => Promise<void>) => {
+  /**
+   * Leave the current block for block `to` (default: the next one; past the last one is
+   * the end screen), marking it done and saving progress (plus any side effect for it).
+   */
+  const advance = (patch: Partial<ActiveSession>, sideEffect?: () => Promise<void>, to = session.index + 1) => {
     if (draftTimer.current !== null) window.clearTimeout(draftTimer.current);
     draftTimer.current = null;
-    const next = { ...sessionRef.current, ...patch, index: session.index + 1 };
+    const next = { ...sessionRef.current, ...patch, done: [...new Set([...done, session.index])], index: to };
     setSession(next);
     (async () => {
       try {
@@ -97,19 +110,10 @@ export const PracticePage: React.FC<PracticePageProps> = ({ session: initial, on
     })();
   };
 
-  /**
-   * Step back to the previous block (e.g. after an accidental Next). That block's
-   * goal sections are dropped from the session log so redoing it doesn't log it twice;
-   * its notes come back from the session's drafts, and redoing it replaces (not repeats)
-   * the note already written to the goal.
-   */
+  /** From the end screen, go back to the last block. */
   const goBack = () => {
-    if (session.index === 0) return;
-    if (draftTimer.current !== null) window.clearTimeout(draftTimer.current);
-    draftTimer.current = null;
-    const prev = session.blocks[session.index - 1];
-    const sections = prev.kind === 'goal' ? session.sections.filter(s => s.goalId !== prev.goalId) : session.sections;
-    const next = { ...sessionRef.current, sections, index: session.index - 1 };
+    if (total === 0) return;
+    const next = { ...sessionRef.current, index: total - 1 };
     setSession(next);
     setActiveSession(user.uid, next).catch(e => {
       console.error(e);
@@ -117,11 +121,21 @@ export const PracticePage: React.FC<PracticePageProps> = ({ session: initial, on
     });
   };
 
-  const handleGoalDone = (sections: SessionLogSection[]) => {
-    if (sections.length === 0) return advance({});
-    advance({ sections: [...session.sections, ...sections] }, async () => {
-      for (const section of sections) await recordGoalSection(section, startedAt);
-    });
+  /**
+   * A goal block was left (Next or a jump). Its sections replace any it logged on an
+   * earlier visit, and its notes come back from the session's drafts if you return;
+   * recordGoalSection likewise replaces (not repeats) this session's note on the goal.
+   */
+  const handleGoalDone = (sections: SessionLogSection[], to?: number) => {
+    if (sections.length === 0) return advance({}, undefined, to);
+    const goalId = sections[0].goalId;
+    advance(
+      { sections: [...sessionRef.current.sections.filter(s => s.goalId !== goalId), ...sections] },
+      async () => {
+        for (const section of sections) await recordGoalSection(section, startedAt);
+      },
+      to
+    );
   };
 
   const handleSave = async (overallNotes: string) => {
@@ -160,7 +174,6 @@ export const PracticePage: React.FC<PracticePageProps> = ({ session: initial, on
     onLeave();
   };
 
-  const goalFor = (id: string) => goals.find(g => g.id === id);
   const activeGoal = block?.kind === 'goal' ? goalFor(block.goalId) : undefined;
 
   let body: React.ReactNode;
@@ -196,9 +209,11 @@ export const PracticePage: React.FC<PracticePageProps> = ({ session: initial, on
         scale={block.scale as ScaleKey}
         piece={pieces.find(p => p.id === block.repertoireId)}
         {...blockProps}
-        onDone={r =>
-          advance({ scalePracticed: r.scale, warmupRepertoireId: r.repertoireId }, () =>
-            markPiecesPlayed(r.repertoireId ? [r.repertoireId] : [], startedAt)
+        onDone={(r, to) =>
+          advance(
+            { scalePracticed: r.scale, warmupRepertoireId: r.repertoireId },
+            () => markPiecesPlayed(r.repertoireId ? [r.repertoireId] : [], startedAt),
+            to
           )
         }
       />
@@ -211,7 +226,7 @@ export const PracticePage: React.FC<PracticePageProps> = ({ session: initial, on
         minutes={block.minutes}
         pieces={pieces}
         {...blockProps}
-        onDone={() => advance({})}
+        onDone={to => advance({}, undefined, to)}
       />
     );
   } else if (!activeGoal) {

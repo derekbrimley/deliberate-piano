@@ -25,7 +25,7 @@ import { extractYouTubeVideoId, createYouTubeEmbedUrl } from '../../utils/youtub
 import { formatDateTime } from '../../utils/formatting';
 import { openSubGoals, wantsAiSuggestion } from '../../utils/plan';
 import { ViewerSessionControls } from '../SheetMusic/ViewerSessionControls';
-import { BlockFooter, BlockHeader } from './BlockChrome';
+import { BlockFooter, BlockHeader, SectionNav } from './BlockChrome';
 
 const SheetMusicViewer = lazy(() => import('../SheetMusic/SheetMusicViewer'));
 
@@ -38,8 +38,9 @@ interface GoalBlockProps {
   total: number;
   isLast: boolean;
   onExit: () => void;
-  onBack?: () => void;
-  onDone: (sections: SessionLogSection[]) => void; // one per focus worked on ([] = skipped)
+  nav: SectionNav;
+  /** One section per focus worked on; `to` is the section to go to (default: the next). */
+  onDone: (sections: SessionLogSection[], to?: number) => void;
   draft?: BlockDraft; // notes/status typed earlier in this block (kept when you go back)
   onDraftChange: (draft: BlockDraft) => void;
 }
@@ -48,7 +49,7 @@ type Status = 'needs_work' | 'complete';
 type Entry = BlockDraft['entries'][number];
 
 export const GoalBlock: React.FC<GoalBlockProps> = ({
-  uid, goal, focuses, minutes, position, total, isLast, onExit, onBack, onDone, draft, onDraftChange,
+  uid, goal, focuses, minutes, position, total, isLast, onExit, nav, onDone, draft, onDraftChange,
 }) => {
   const { timeRemaining, isRunning, start, pause } = useTimer({ duration: minutes * 60, autoStart: true });
   const toggle = () => (isRunning ? pause() : start());
@@ -115,7 +116,7 @@ export const GoalBlock: React.FC<GoalBlockProps> = ({
   );
   const song = goal.deepListeningSongs?.find(s => s.id === songId);
 
-  const handleNext = async () => {
+  const handleNext = async (to?: number) => {
     setBusy(true);
     const actualDuration = Math.round((Date.now() - startedAt) / 1000);
     if (focuses.length > 0) {
@@ -130,7 +131,8 @@ export const GoalBlock: React.FC<GoalBlockProps> = ({
           actualDuration: Math.round(actualDuration / (visited + 1)),
           status: entries[i].status,
           ...(entries[i].notes.trim() && { notes: entries[i].notes.trim() }),
-        }))
+        })),
+        to
       );
       return;
     }
@@ -157,7 +159,7 @@ export const GoalBlock: React.FC<GoalBlockProps> = ({
         status: showStatus ? entries[0].status : 'needs_work',
         ...(finalNotes && { notes: finalNotes }),
       },
-    ]);
+    ], to);
   };
 
   const history = [...(focus ? focus.noteHistory || [] : goal.noteHistory || [])].reverse();
@@ -505,7 +507,7 @@ export const GoalBlock: React.FC<GoalBlockProps> = ({
         )}
       </Box>
 
-      <BlockFooter isLast={isLast} onNext={handleNext} onSkip={() => onDone([])} onBack={onBack} busy={busy} />
+      <BlockFooter isLast={isLast} onNext={() => handleNext()} nav={nav} onJump={handleNext} busy={busy} />
     </>
   );
 };

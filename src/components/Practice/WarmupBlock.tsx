@@ -6,7 +6,7 @@ import { useTimer } from '../../hooks/useTimer';
 import { formatScaleDisplay, ScaleKey } from '../../utils/scales';
 import { formatDate } from '../../utils/formatting';
 import { ViewerSessionControls } from '../SheetMusic/ViewerSessionControls';
-import { BlockFooter, BlockHeader } from './BlockChrome';
+import { BlockFooter, BlockHeader, SectionNav } from './BlockChrome';
 
 const SheetMusicViewer = lazy(() => import('../SheetMusic/SheetMusicViewer'));
 
@@ -21,13 +21,14 @@ interface WarmupBlockProps {
   total: number;
   isLast: boolean;
   onExit: () => void;
-  onBack?: () => void;
-  onDone: (result: { scale?: ScaleKey; repertoireId?: string }) => void;
+  nav: SectionNav;
+  /** `to` is the section to go to (default: the next). */
+  onDone: (result: { scale?: ScaleKey; repertoireId?: string }, to?: number) => void;
 }
 
 /** One warmup block, one timer: scales, then a quick review of a repertoire piece. */
 export const WarmupBlock: React.FC<WarmupBlockProps> = ({
-  uid, minutes, scale, piece, position, total, isLast, onExit, onBack, onDone,
+  uid, minutes, scale, piece, position, total, isLast, onExit, nav, onDone,
 }) => {
   const { timeRemaining, isRunning, start, pause } = useTimer({ duration: minutes * 60, autoStart: true });
   const toggle = () => (isRunning ? pause() : start());
@@ -116,10 +117,10 @@ export const WarmupBlock: React.FC<WarmupBlockProps> = ({
 
       <BlockFooter
         isLast={isLast}
-        // The checkboxes are a personal checklist; Next counts the warmup (and review) as done
+        // The checkboxes are a personal checklist; leaving counts the warmup (and review) as done
         onNext={() => onDone({ scale, repertoireId: piece?.id })}
-        onSkip={() => onDone({})}
-        onBack={onBack}
+        nav={nav}
+        onJump={to => onDone({ scale, repertoireId: piece?.id }, to)}
       />
     </>
   );
