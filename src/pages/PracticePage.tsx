@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, Modal, ModalDialog, Stack, Typography } from '@mui/joy';
-import { ActiveSession, Goal, PracticeSessionLog, RepertoirePiece, SessionLogSection, SubGoal } from '../types';
+import { ActiveSession, BlockDraft, Goal, PracticeSessionLog, RepertoirePiece, SessionLogSection, SubGoal } from '../types';
 import { createPracticeSession, getGoals, getRepertoirePieces, setActiveSession } from '../services/firebase';
 import { markPiecesPlayed, recordGoalSection } from '../services/practice';
 import { useAuth } from '../context/AuthContext';
@@ -42,6 +42,29 @@ export const PracticePage: React.FC<PracticePageProps> = ({ session: initial, on
       .catch(e => setError((e as Error).message));
   }, [user]);
 
+  // Notes typed in a goal block are kept on the session (drafts) and saved shortly
+  // after typing stops, so going back to a block, or a refresh, brings them back.
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+  const draftTimer = useRef<number | null>(null);
+  const flushDrafts = () => {
+    if (draftTimer.current === null || !user) return;
+    window.clearTimeout(draftTimer.current);
+    draftTimer.current = null;
+    setActiveSession(user.uid, sessionRef.current).catch(e => console.error('Could not save notes:', e));
+  };
+  useEffect(() => flushDrafts, []); // save pending notes when leaving the session
+  const saveDraft = (index: number, draft: BlockDraft) => {
+    const next = { ...sessionRef.current, drafts: { ...sessionRef.current.drafts, [index]: draft } };
+    sessionRef.current = next;
+    setSession(next);
+    if (draftTimer.current !== null) window.clearTimeout(draftTimer.current);
+    draftTimer.current = window.setTimeout(() => {
+      draftTimer.current = -1; // let flushDrafts run
+      flushDrafts();
+    }, 1000);
+  };
+
   if (!user) return null;
   if (error) return <Alert color="danger" sx={{ m: 2 }}>{error}</Alert>;
   if (!goals) return <Typography sx={{ p: 3 }}>Loading…</Typography>;
@@ -59,7 +82,9 @@ export const PracticePage: React.FC<PracticePageProps> = ({ session: initial, on
 
   /** Move to the next block and save progress (plus any side effect for this block). */
   const advance = (patch: Partial<ActiveSession>, sideEffect?: () => Promise<void>) => {
-    const next = { ...session, ...patch, index: session.index + 1 };
+    if (draftTimer.current !== null) window.clearTimeout(draftTimer.current);
+    draftTimer.current = null;
+    const next = { ...sessionRef.current, ...patch, index: session.index + 1 };
     setSession(next);
     (async () => {
       try {
@@ -75,13 +100,16 @@ export const PracticePage: React.FC<PracticePageProps> = ({ session: initial, on
   /**
    * Step back to the previous block (e.g. after an accidental Next). That block's
    * goal sections are dropped from the session log so redoing it doesn't log it twice;
-   * notes already written to the goal stay.
+   * its notes come back from the session's drafts, and redoing it replaces (not repeats)
+   * the note already written to the goal.
    */
   const goBack = () => {
     if (session.index === 0) return;
+    if (draftTimer.current !== null) window.clearTimeout(draftTimer.current);
+    draftTimer.current = null;
     const prev = session.blocks[session.index - 1];
     const sections = prev.kind === 'goal' ? session.sections.filter(s => s.goalId !== prev.goalId) : session.sections;
-    const next = { ...session, sections, index: session.index - 1 };
+    const next = { ...sessionRef.current, sections, index: session.index - 1 };
     setSession(next);
     setActiveSession(user.uid, next).catch(e => {
       console.error(e);
@@ -205,6 +233,8 @@ export const PracticePage: React.FC<PracticePageProps> = ({ session: initial, on
           .filter((sg): sg is SubGoal => !!sg)}
         minutes={block.minutes}
         {...blockProps}
+        draft={session.drafts?.[session.index]}
+        onDraftChange={d => saveDraft(session.index, d)}
         onDone={handleGoalDone}
       />
     );
