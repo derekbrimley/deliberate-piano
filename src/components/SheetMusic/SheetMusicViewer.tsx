@@ -36,6 +36,7 @@ const TAP_MAX_MOVE_PX = 10;
 const SWIPE_MIN_PX = 60;
 const SWIPE_MAX_MS = 700;
 const EDGE_TAP_FRACTION = 0.18; // outer 18% on each side turns pages
+const BOTTOM_SPACE_FRACTION = 0.5; // blank space below the page: its bottom can rise to mid-screen
 
 const pageKey = (owner: SheetMusicOwner) => `sheetMusic:page:${owner.kind}:${owner.id}`;
 
@@ -252,7 +253,11 @@ export const SheetMusicViewer: React.FC<SheetMusicViewerProps> = ({ uid, owner, 
     const z = Math.min(MAX_ZOOM, Math.max(minZoom(), v.z));
     const { pw, ph } = pageSize(z);
     const ox = pw <= cw ? (cw - pw) / 2 : Math.min(0, Math.max(cw - pw, v.ox));
-    const oy = ph <= ch ? (ch - ph) / 2 : Math.min(0, Math.max(ch - ph, v.oy));
+    // The page's bottom edge may be pushed up to the middle of the screen, so the last
+    // system can be read at eye level instead of at the bottom edge.
+    const minOy = ch * (1 - BOTTOM_SPACE_FRACTION) - ph;
+    const maxOy = ph <= ch ? (ch - ph) / 2 : 0;
+    const oy = Math.min(maxOy, Math.max(minOy, v.oy));
     return { z, ox, oy };
   };
 
