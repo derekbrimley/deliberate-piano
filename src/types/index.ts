@@ -50,6 +50,7 @@ export interface Song {
 // Sheet music PDF attached to a goal (stored in Firebase Storage)
 export interface SheetMusic {
   storagePath: string; // users/{uid}/sheet-music/{goalId}/score.pdf
+  url?: string; // a PDF bundled with the app (e.g. /reference/scale-fingering.pdf); loaded instead of storagePath
   fileName: string;
   uploadedAt: Date;
 }
@@ -64,7 +65,7 @@ export interface AnnotationStroke {
 
 // Anything that can have sheet music attached: a goal or a repertoire piece
 export interface SheetMusicOwner {
-  kind: 'goal' | 'repertoire';
+  kind: 'goal' | 'repertoire' | 'reference'; // reference = a PDF bundled with the app (annotations still saved per user)
   id: string;
   name: string;
   sheetMusic?: SheetMusic;

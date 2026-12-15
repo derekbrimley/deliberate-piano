@@ -6,6 +6,7 @@ import { useTimer } from '../../hooks/useTimer';
 import { formatScaleDisplay, ScaleKey } from '../../utils/scales';
 import { formatDate } from '../../utils/formatting';
 import { ViewerSessionControls } from '../SheetMusic/ViewerSessionControls';
+import { FingeringChartButton } from '../SheetMusic/FingeringChartButton';
 import { BlockFooter, BlockHeader, SectionNav } from './BlockChrome';
 
 const SheetMusicViewer = lazy(() => import('../SheetMusic/SheetMusicViewer'));
@@ -61,6 +62,21 @@ export const WarmupBlock: React.FC<WarmupBlockProps> = ({
                 <Typography component="li" key={x} level="body-md">{x}</Typography>
               ))}
             </Stack>
+            <Box sx={{ ml: 5, mt: 1.5 }}>
+              <FingeringChartButton
+                uid={uid}
+                sx={{ minHeight: 48 }}
+                toolbarExtra={close => (
+                  <ViewerSessionControls
+                    timeRemaining={timeRemaining}
+                    isRunning={isRunning}
+                    onToggleTimer={toggle}
+                    actionLabel="Close"
+                    onAction={close}
+                  />
+                )}
+              />
+            </Box>
           </Box>
 
           {piece && (
