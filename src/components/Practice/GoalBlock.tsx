@@ -25,6 +25,7 @@ import { extractYouTubeVideoId, createYouTubeEmbedUrl } from '../../utils/youtub
 import { formatDateTime } from '../../utils/formatting';
 import { openSubGoals, wantsAiSuggestion } from '../../utils/plan';
 import { ViewerSessionControls } from '../SheetMusic/ViewerSessionControls';
+import { FingeringChartButton, isScaleWork } from '../SheetMusic/FingeringChartButton';
 import { BlockFooter, BlockHeader, SectionNav } from './BlockChrome';
 
 const SheetMusicViewer = lazy(() => import('../SheetMusic/SheetMusicViewer'));
@@ -431,6 +432,23 @@ export const GoalBlock: React.FC<GoalBlockProps> = ({
           )}
 
           {goal.technicalDescription && <Typography level="body-md">{goal.technicalDescription}</Typography>}
+
+          {goal.type === 'technical' && isScaleWork(`${goal.name} ${goal.technicalDescription ?? ''} ${focus?.name ?? ''}`) && (
+            <FingeringChartButton
+              uid={uid}
+              size="lg"
+              sx={{ minHeight: 56 }}
+              toolbarExtra={close => (
+                <ViewerSessionControls
+                  timeRemaining={timeRemaining}
+                  isRunning={isRunning}
+                  onToggleTimer={toggle}
+                  actionLabel="Close"
+                  onAction={close}
+                />
+              )}
+            />
+          )}
 
           {showSuggestion && (
             <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', p: 1.5, border: '1px dashed', borderColor: 'neutral.outlinedBorder', borderRadius: 'sm' }}>
